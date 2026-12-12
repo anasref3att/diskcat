@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>diskcat - an offline catalog of your drives and discs</title>
+<meta name="description" content="Scan a drive once, then find a file on it months later without plugging it in. One Go binary, one SQLite file, no daemon.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+  :root{
+    --bg:#0c0f13; --panel:#121820; --panel-2:#161e27; --line:#222c37;
+    --text:#e6edf3; --dim:#8a99a8; --dimmer:#5f6c7a; --accent:#4ec9a8; --accent-dim:#2b6b5c;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg); color:var(--text); font:16px/1.6 var(--sans); -webkit-font-smoothing:antialiased}
+  a{color:var(--accent); text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:940px; margin:0 auto; padding:0 24px}
+  section.wrap{padding-top:56px}
+  section.hero{padding-top:72px; padding-bottom:8px}
+  code,kbd,pre{font-family:var(--mono)}
+
+  header.bar{border-bottom:1px solid var(--line); background:rgba(12,15,19,.92); position:sticky; top:0; z-index:5}
+  header.bar .wrap{display:flex; align-items:center; justify-content:space-between; gap:16px; height:60px}
+  .brand{display:flex; align-items:center; gap:10px; color:var(--text); font-family:var(--mono); font-size:17px; font-weight:600; letter-spacing:.2px}
+  .brand:hover{text-decoration:none}
+  .brand img{width:24px; height:24px; display:block}
+  nav.links{display:flex; gap:20px; font-size:14px}
+  nav.links a{color:var(--dim)}
+  nav.links a:hover{color:var(--text); text-decoration:none}
+
+  .hero{text-align:center}
+  .hero h1{font-size:40px; line-height:1.2; letter-spacing:-.02em; margin:0 auto 18px; max-width:760px; font-weight:650}
+  .hero p.lead{font-size:18px; color:var(--dim); margin:0 auto; max-width:640px}
+  .hero p.lead b{color:var(--text); font-weight:600}
+
+  .cta{display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin:34px 0 12px}
+  .btn{
+    display:inline-flex; flex-direction:column; gap:2px; min-width:132px;
+    padding:10px 16px; border:1px solid var(--line); border-radius:9px;
+    background:var(--panel-2); color:var(--text); font-size:14px; line-height:1.3;
+    transition:border-color .12s ease, background .12s ease;
+  }
+  .btn:hover{border-color:var(--accent-dim); background:var(--panel); text-decoration:none}
+  .btn small{color:var(--dimmer); font-size:11px; font-family:var(--mono); letter-spacing:.02em}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#06231c; font-weight:650}
+  .btn.primary small{color:#0b3a2f}
+  .btn.primary:hover{filter:brightness(1.07); background:var(--accent)}
+  .meta{margin:6px 0 0; color:var(--dimmer); font-size:13px; font-family:var(--mono)}
+
+  figure{margin:44px 0 0}
+  figure img{display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:12px; background:var(--panel)}
+  figcaption{margin-top:10px; color:var(--dimmer); font-size:13px}
+
+  section{padding:56px 0 0}
+  h2{font-size:22px; letter-spacing:-.01em; margin:0 0 14px; font-weight:650}
+  h2 span{color:var(--dimmer); font-weight:400; font-size:15px; font-family:var(--mono); margin-left:8px}
+
+  pre.term{
+    margin:0; padding:20px 22px; background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; overflow-x:auto; font-size:12.5px; line-height:1.65; color:var(--text);
+  }
+  pre.term .p{color:var(--accent)}
+  pre.term .c{color:var(--dimmer)}
+  pre.term .h{color:var(--text); font-weight:600}
+
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:18px 28px}
+  .grid div{padding:0}
+  .grid b{display:block; margin-bottom:3px; font-weight:620}
+  .grid p{margin:0; color:var(--dim); font-size:15px}
+
+  ul.limits{margin:0; padding:0 0 0 20px; color:var(--dim)}
+  ul.limits li{margin:0 0 7px}
+  ul.limits b{color:var(--text); font-weight:600}
+
+  table.dl{width:100%; border-collapse:collapse; font-size:14px; margin-top:4px}
+  table.dl th{text-align:left; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dimmer); padding:0 10px 8px 0; border-bottom:1px solid var(--line); font-weight:600}
+  table.dl td{padding:10px 10px 10px 0; border-bottom:1px solid var(--line); vertical-align:top}
+  table.dl td:first-child{color:var(--text); white-space:nowrap}
+  table.dl code{font-size:11.5px; color:var(--dim); word-break:break-all}
+table.dl code.cmd{color:var(--dim); font-size:11.5px; line-height:1.5}
+
+  footer{border-top:1px solid var(--line); margin-top:72px; padding:26px 0 44px; color:var(--dimmer); font-size:13px}
+  footer .wrap{display:flex; flex-wrap:wrap; gap:14px 22px; align-items:center; justify-content:space-between}
+  footer .left{display:flex; align-items:center; gap:10px}
+  footer img{width:20px; height:20px}
+  footer a{color:var(--dim)}
+  footer .links{display:flex; gap:18px; flex-wrap:wrap}
+
+  @media (max-width:720px){
+    .hero{padding-top:48px}
+    .hero h1{font-size:29px}
+    .hero p.lead{font-size:16px}
+    .grid{grid-template-columns:1fr}
+    .btn{flex:1 1 44%}
+  }
+</style>
+</head>
+<body id="top">
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="logo.svg" alt="diskcat"> diskcat</a>
+    <nav class="links">
+      <a href="#install">install</a>
+      <a href="#how">how it works</a>
+      <a href="#limits">limits</a>
+      <a href="https://github.com/anasref3att/diskcat">github</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <h1>Find any file on any drive, without plugging the drive in.</h1>
+    <p class="lead">diskcat walks a mounted disk once and keeps every path, name, size and date in a single SQLite file. Months later you search <b>the catalog</b>, not the shelf of drives.</p>
+
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_linux_amd64.tar.gz">Download<small>linux · x86-64</small></a>
+      <a class="btn" href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_darwin_arm64.tar.gz">macOS<small>apple silicon</small></a>
+      <a class="btn" href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_darwin_amd64.tar.gz">macOS<small>intel</small></a>
+      <a class="btn" href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_windows_amd64.zip">Windows<small>x86-64 · zip</small></a>
+      <a class="btn" href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_linux_arm64.tar.gz">Linux<small>arm64</small></a>
+    </div>
+    <p class="meta">v0.1.0 · MIT · checksums in <a href="https://github.com/anasref3att/diskcat/releases/latest/download/SHA256SUMS">SHA256SUMS</a> · no daemon, no account</p>
+
+    <figure>
+      <img src="screenshot.png" alt="diskcat web UI: a search for *.mkv returning 180 matches across two catalogued disks">
+      <figcaption>The built-in UI: <code>diskcat serve</code>, then search every catalogued disk from a browser.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap" id="demo">
+    <h2>What it looks like in a terminal</h2>
+    <pre class="term"><span class="p">$</span> diskcat scan /usr --label "System root"
+scanning /usr as "System root"
+<span class="h">System root</span>  132,886 files, 6.6 GB in 1.6s (94,024 entries/s)
+  skipped 12,877 links or special files, 0 unreadable
+  first scan: catalogued 150,260 files, 6.6 GB
+
+<span class="p">$</span> diskcat find 'libssl*' --limit 3
+DISK         SIZE    MODIFIED          PATH
+System root  425 KB  2026-02-24 23:06  /usr/lib/firefox-esr/libssl3.so
+System root  668 KB  2026-01-26 14:32  /usr/lib/x86_64-linux-gnu/libssl.so.3
+System root  435 KB  2026-02-26 20:28  /usr/lib/x86_64-linux-gnu/libssl3.so
+
+5 matches, showing 3
+
+<span class="p">$</span> diskcat disks
+ID  LABEL        FILES    SIZE    LAST SCAN         ROOT
+1   WD 4TB #3    549      437 GB  2026-12-12 13:51  /tmp/demo-drive
+2   System root  150,260  6.6 GB  2026-12-12 13:51  /usr
+
+2 disks, 150,809 files, 443 GB</pre>
+    <p class="meta">Real output from a one-vCPU container: a scan of /usr, then a search of the catalog with the drive long gone.</p>
+  </section>
+
+  <section class="wrap" id="install">
+    <h2>Install <span>pick one</span></h2>
+    <table class="dl">
+      <tr><th>platform</th><th>download</th><th>one line</th></tr>
+      <tr>
+        <td>Linux x86-64</td>
+        <td><a href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_linux_amd64.tar.gz">diskcat_linux_amd64.tar.gz</a></td>
+        <td><code class="cmd">curl -sSL https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_linux_amd64.tar.gz | tar xz</code></td>
+      </tr>
+      <tr>
+        <td>Linux arm64</td>
+        <td><a href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_linux_arm64.tar.gz">diskcat_linux_arm64.tar.gz</a></td>
+        <td><code class="cmd">curl -sSL https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_linux_arm64.tar.gz | tar xz</code></td>
+      </tr>
+      <tr>
+        <td>macOS Apple Silicon</td>
+        <td><a href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_darwin_arm64.tar.gz">diskcat_darwin_arm64.tar.gz</a></td>
+        <td><code class="cmd">curl -sSL https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_darwin_arm64.tar.gz | tar xz</code></td>
+      </tr>
+      <tr>
+        <td>macOS Intel</td>
+        <td><a href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_darwin_amd64.tar.gz">diskcat_darwin_amd64.tar.gz</a></td>
+        <td><code class="cmd">curl -sSL https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_darwin_amd64.tar.gz | tar xz</code></td>
+      </tr>
+      <tr>
+        <td>Windows x86-64</td>
+        <td><a href="https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_windows_amd64.zip">diskcat_windows_amd64.zip</a></td>
+        <td><code class="cmd">curl -sSLO https://github.com/anasref3att/diskcat/releases/latest/download/diskcat_windows_amd64.zip &amp;&amp; unzip diskcat_windows_amd64.zip</code></td>
+      </tr>
+      <tr>
+        <td>Any platform with Go</td>
+        <td>source</td>
+        <td><code>go install github.com/anasref3att/diskcat@latest</code></td>
+      </tr>
+    </table>
+    <p class="meta">Each archive holds the binary, README and LICENSE. Verify with <code>sha256sum -c SHA256SUMS</code>; the full commands are in the <a href="https://github.com/anasref3att/diskcat#install">README</a>.</p>
+  </section>
+
+  <section class="wrap" id="features">
+    <h2>What it does</h2>
+    <div class="grid">
+      <div>
+        <b>Search the shelf, not the drives</b>
+        <p>Every catalogued path, across every disk, in a fraction of a second. No drive has to be plugged in.</p>
+      </div>
+      <div>
+        <b>Patterns that match how you think</b>
+        <p><code>holiday</code> is a substring, <code>*.mkv</code> is a glob, <code>"season 3"</code> is a phrase, and every term has to match.</p>
+      </div>
+      <div>
+        <b>The drive you just plugged back in</b>
+        <p><code>diff</code> reports what is new, gone or changed since the last scan, and writes nothing. <code>dupes</code> finds identical files by hash.</p>
+      </div>
+      <div>
+        <b>One catalog for every machine</b>
+        <p>Export and import JSON or CSV, so a NAS can hold one index for the laptop, the desktop and the shelf.</p>
+      </div>
+      <div>
+        <b>Small on purpose</b>
+        <p>One Go binary, one SQLite file, no daemon, no account, no outbound network calls.</p>
+      </div>
+      <div>
+        <b>A UI when you want one</b>
+        <p>The same binary serves a read-only search box and folder tree on localhost.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="limits">
+    <h2>What it does not do</h2>
+    <ul class="limits">
+      <li><b>No content search.</b> It matches names and paths, not what is inside a file.</li>
+      <li><b>No live watching.</b> A rescan walks the tree again; an unchanged rescan only records the scan time.</li>
+      <li><b>No previews, no thumbnails.</b></li>
+      <li><b>Symlinks are skipped, never followed.</b></li>
+      <li><b>One scan at a time.</b> Reads keep working during a scan; a second scan waits.</li>
+      <li><b>The web UI has no authentication.</b> Bind it to localhost unless you mean to put it on the LAN.</li>
+      <li><b>Paths are stored as walked.</b> A catalog exported on Linux shows Linux paths on the NAS.</li>
+      <li><b>dupes needs hashes.</b> It only sees files hashed at scan time with <code>--hash</code>.</li>
+      <li><b>Linux is the tested platform.</b> macOS and Windows binaries are built on every release, but the test suite runs on Linux only.</li>
+    </ul>
+  </section>
+
+  <section class="wrap" id="how">
+    <h2>How it works <span>short version</span></h2>
+    <p style="color:var(--dim); margin:0">Two tables and one index. <code>disks</code> holds a label, mount point and totals; <code>files</code> holds path, parent, name, size, mtime and an optional SHA-256, unique on <code>(disk_id, path)</code>; <code>files_fts</code> is an FTS5 trigram index over the path, kept as external content so the text is not stored twice.</p>
+    <p style="color:var(--dim)">A scan stages rows in 2,000 row transactions, compares the staged set with the catalog using SQL set operations to produce the diff, upserts in one statement and rebuilds the index in one bulk pass. A search turns a pattern into trigram lookups and <code>LIKE</code> for short terms, with a <code>GLOB</code> filter that makes the final call.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="left">
+      <img src="logo.svg" alt="">
+      <span>diskcat · MIT licensed · <a href="https://github.com/anasref3att/diskcat">source on GitHub</a></span>
+    </div>
+    <div class="links">
+      <a href="https://github.com/anasref3att/diskcat/releases">releases</a>
+      <a href="https://github.com/anasref3att/diskcat#readme">readme</a>
+      <a href="https://github.com/anasref3att/diskcat/blob/main/LICENSE">license</a>
+      <a href="https://github.com/anasref3att/diskcat/actions/workflows/ci.yml">build status</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
