@@ -1,0 +1,13 @@
+# built binary
+/diskcat
+/dist/
+
+# catalogs are yours, not the repo's
+*.db
+*.db-wal
+*.db-shm
+
+# editors and OS noise
+.idea/
+.vscode/
+.DS_Store
